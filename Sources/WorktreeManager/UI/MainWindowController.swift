@@ -20,6 +20,9 @@ final class MainWindowController: NSWindowController {
     private let tableView = NSTableView(frame: .zero)
     private let emptyStateLabel = NSTextField(labelWithString: "No worktrees yet. Create one to get started.")
 
+    private var createSheetController: CreateWorktreeSheetController?
+    private var deleteSheetController: DeleteWorktreeSheetController?
+
     init(
         repositoryDiscovery: RepositoryDiscoveryService,
         repositoryStore: ActiveRepositoryStore,
@@ -296,59 +299,15 @@ final class MainWindowController: NSWindowController {
             return
         }
 
-        let targetPathField = NSTextField(string: "")
-        targetPathField.placeholderString = "Target directory"
-        let branchField = NSTextField(string: "")
-        branchField.placeholderString = "Branch name"
-        let newBranchCheckbox = NSButton(checkboxWithTitle: "Create as new branch (-b)", target: nil, action: nil)
-
-        let stack = NSStackView(views: [targetPathField, branchField, newBranchCheckbox])
-        stack.orientation = .vertical
-        stack.spacing = 8
-
-        let alert = NSAlert()
-        alert.messageText = "Create Worktree"
-        alert.informativeText = "Provide target directory and branch name."
-        alert.accessoryView = stack
-        alert.addButton(withTitle: "Create")
-        alert.addButton(withTitle: "Browse")
-        alert.addButton(withTitle: "Cancel")
-
-        while true {
-            let response = alert.runModal()
-            if response == .alertSecondButtonReturn {
-                if let selected = pickDirectory(title: "Choose target directory") {
-                    targetPathField.stringValue = selected
-                }
-                continue
-            }
-            if response == .alertThirdButtonReturn {
-                return
-            }
-
-            let target = targetPathField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            let branch = branchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !target.isEmpty, !branch.isEmpty else {
-                showSimpleInfo(message: "Target path and branch are required.")
-                continue
-            }
-
-            do {
-                try worktreeService.createWorktree(
-                    repositoryPath: repo,
-                    request: CreateWorktreeRequest(
-                        targetPath: target,
-                        branchName: branch,
-                        createNewBranch: newBranchCheckbox.state == .on
-                    )
-                )
-                showSimpleInfo(message: "Worktree created successfully.")
-                refreshWorktrees(showErrors: true)
-                return
-            } catch {
-                showError(error)
-                return
-            }
+        let sheet = CreateWorktreeSheetController { [weak self] request in
+            guard let self else { return }
+            try self.worktreeService.createWorktree(repositoryPath: repo, request: request)
+            self.showSimpleInfo(message: "Worktree created successfully.")
+            self.refreshWorktrees(showErrors: true)
+        }
+        createSheetController = sheet
+        if let parent = window {
+            sheet.present(asSheetFor: parent)
         }
     }
 
@@ -384,65 +343,18 @@ final class MainWindowController: NSWindowController {
             return
         }
 
-        let pathLabel = NSTextField(labelWithString: worktree.path)
-        pathLabel.lineBreakMode = .byTruncatingMiddle
-
-        let matchField = NSTextField(string: "")
-        matchField.placeholderString = "Type exact path to confirm"
-
-        let forceCheckbox = NSButton(checkboxWithTitle: "Force delete", target: nil, action: nil)
-
-        let stack = NSStackView(views: [pathLabel, matchField, forceCheckbox])
-        stack.orientation = .vertical
-        stack.spacing = 8
-
-        let alert = NSAlert()
-        alert.messageText = "Delete Worktree"
-        alert.informativeText = "This will remove the worktree from disk."
-        alert.accessoryView = stack
-        alert.addButton(withTitle: "Confirm Delete")
-        alert.addButton(withTitle: "Copy Path")
-        alert.addButton(withTitle: "Cancel")
-
-        while true {
-            let response = alert.runModal()
-            if response == .alertSecondButtonReturn {
-                copyToClipboard(worktree.path)
-                continue
-            }
-            if response == .alertThirdButtonReturn {
-                return
-            }
-
-            guard matchField.stringValue == worktree.path else {
-                showSimpleInfo(message: "Path confirmation must match exactly.")
-                continue
-            }
-
-            if forceCheckbox.state == .on {
-                let forceConfirm = NSAlert()
-                forceConfirm.alertStyle = .critical
-                forceConfirm.messageText = "Confirm Force Delete"
-                forceConfirm.informativeText = "Force delete can remove worktree with uncommitted changes. Continue?"
-                forceConfirm.addButton(withTitle: "Force Delete")
-                forceConfirm.addButton(withTitle: "Cancel")
-                if forceConfirm.runModal() != .alertFirstButtonReturn {
-                    return
-                }
-            }
-
-            do {
-                try worktreeService.deleteWorktree(
-                    repositoryPath: repo,
-                    request: DeleteWorktreeRequest(path: worktree.path, force: forceCheckbox.state == .on)
-                )
-                showSimpleInfo(message: "Worktree deleted successfully.")
-                refreshWorktrees(showErrors: true)
-                return
-            } catch {
-                showError(error)
-                return
-            }
+        let sheet = DeleteWorktreeSheetController(worktreePath: worktree.path) { [weak self] force in
+            guard let self else { return }
+            try self.worktreeService.deleteWorktree(
+                repositoryPath: repo,
+                request: DeleteWorktreeRequest(path: worktree.path, force: force)
+            )
+            self.showSimpleInfo(message: "Worktree deleted successfully.")
+            self.refreshWorktrees(showErrors: true)
+        }
+        deleteSheetController = sheet
+        if let parent = window {
+            sheet.present(asSheetFor: parent)
         }
     }
 }
