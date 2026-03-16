@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:worktreemanager}",
+            "name": "Debug WorktreeManager",
+            "target": "WorktreeManager",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug WorktreeManager"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:worktreemanager}",
+            "name": "Release WorktreeManager",
+            "target": "WorktreeManager",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release WorktreeManager"
+        }
+    ]
+}
